@@ -1,3 +1,4 @@
 - move app1 to extra repo
 - how to keep things up to date / how to check if there are updates (helm charts, docker images, npm, pip, gh actions, ...)
     - renovate or maybe dependabot
+- add oidc login
