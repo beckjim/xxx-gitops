@@ -57,6 +57,26 @@ Run from the repository root.
 - Add or change applications via Git PRs only
 - Keep `default` AppProject deny-all
 
+## Upgrade K3s
+
+On the K3s host, run `bash bootstrap/upgrade-k3s.sh` for the standard `k3s`
+server service, or `bash bootstrap/upgrade-k3s.sh k3s-agent` for an agent.
+The helper checks the stable channel, steps through intermediate minor versions,
+and prompts before replacing the binary. It downloads the official release and
+verifies its SHA-256 checksum. Unlike rerunning the installer, replacing the
+binary preserves the existing service and environment configuration.
+Intermediate minor channels select their latest release, which is not
+necessarily a stable-channel release.
+
+The service must be active and use the `k3s` binary found on `PATH`; standard
+systemd and OpenRC services are supported. The host needs `curl`, `sha256sum`,
+and `sudo` for non-root operation. The helper restarts the service but does not
+drain the node or verify cluster health. Plan for interruption, take appropriate
+backups, and check node readiness and workloads afterward. Upgrade servers one
+at a time before agents; repeat the helper for each intermediate minor version.
+Consult the [K3s manual upgrade guide](https://docs.k3s.io/upgrades/manual) for
+draining and other operational prerequisites.
+
 ## Dev/Management/Test/Prod Usage
 
 Apply the same two-step seed flow to each target cluster context:

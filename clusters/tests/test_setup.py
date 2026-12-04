@@ -960,5 +960,155 @@ class BootstrapTests(SetupTests):
         self.assertFalse(any("apply" in call for call in self.calls))
 
 
+class K3sUpgradeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.k3s = self.bin / "k3s"
+        self.k3s.write_text("#!/bin/sh\nprintf 'k3s version %s\\n' \"$MOCK_INSTALLED\"\n")
+        self.k3s.chmod(0o755)
+        mock = self.bin / "mock"
+        mock.write_text(f"#!{sys.executable}\n" + r'''
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+
+tool = Path(sys.argv[0]).name
+args = sys.argv[1:]
+with open(os.environ["MOCK_LOG"], "a") as log:
+    log.write(json.dumps([tool, *args]) + "\n")
+if tool == "sudo":
+    os.execvp(args[1], args[1:])
+elif tool == "uname":
+    print(os.environ.get("MOCK_ARCH", "x86_64"))
+elif tool == "systemctl":
+    if args[0] == "show":
+        binary = os.environ["MOCK_K3S_BINARY"]
+        if os.environ.get("MOCK_WRONG_BINARY"):
+            binary += "-other"
+        print("{ path=" + binary + " ; argv[]=" + binary + " server ; }")
+    elif args[0] == "is-active":
+        sys.exit(1 if os.environ.get("MOCK_INACTIVE") else 0)
+    elif args[0] == "restart":
+        sys.exit(1 if os.environ.get("MOCK_RESTART_FAIL") else 0)
+    else:
+        sys.exit(1)
+elif tool == "curl":
+    url = next(arg for arg in args if arg.startswith("https://"))
+    if "/channels/" in url:
+        channel = url.rsplit("/", 1)[-1]
+        if channel != "stable" and os.environ.get("MOCK_CHANNEL_FAIL"):
+            sys.exit(22)
+        version = os.environ["MOCK_STABLE" if channel == "stable" else "MOCK_NEXT"]
+        print("https://github.com/k3s-io/k3s/releases/tag/" + version, end="")
+    else:
+        if os.environ.get("MOCK_DOWNLOAD_FAIL"):
+            sys.exit(22)
+        output = Path(args[args.index("-o") + 1])
+        content = b"new k3s binary\n"
+        if "sha256sum-" in url:
+            digest = hashlib.sha256(content).hexdigest()
+            if os.environ.get("MOCK_BAD_HASH"):
+                digest = "0" * 64
+            arch = url.rsplit("sha256sum-", 1)[-1][:-4]
+            binary = {"amd64": "k3s", "arm64": "k3s-arm64",
+                      "arm": "k3s-armhf", "s390x": "k3s-s390x"}[arch]
+            output.write_text(digest + "  " + binary + "\n")
+        else:
+            output.write_bytes(content)
+''')
+        mock.chmod(0o755)
+        for tool in ("sudo", "uname", "systemctl", "curl"):
+            (self.bin / tool).symlink_to(mock)
+        self.log = self.root / "commands.jsonl"
+        self.env = {
+            **os.environ,
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "TMPDIR": str(self.root),
+            "MOCK_LOG": str(self.log),
+            "MOCK_K3S_BINARY": str(self.k3s),
+            "MOCK_INSTALLED": "v1.30.5+k3s1",
+            "MOCK_STABLE": "v1.30.5+k3s2",
+            "MOCK_NEXT": "v1.31.9+k3s1",
+        }
+
+    def run_upgrade(self, *args, answer="y\n", **overrides):
+        result = subprocess.run(
+            ["bash", str(CLUSTERS.parent / "bootstrap/upgrade-k3s.sh"), *args],
+            env={**self.env, **overrides}, input=answer, cwd=self.root,
+            text=True, capture_output=True, timeout=20,
+        )
+        self.calls = ([json.loads(line) for line in self.log.read_text().splitlines()]
+                      if self.log.exists() else [])
+        return result
+
+    def test_revision_upgrade_preserves_service_and_restarts_selected_service(self):
+        result = self.run_upgrade("k3s-agent")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.k3s.read_bytes(), b"new k3s binary\n")
+        self.assertIn(["systemctl", "restart", "k3s-agent.service"], self.calls)
+        self.assertFalse(any(call[0] == "curl" and "get.k3s.io" in " ".join(call)
+                             for call in self.calls))
+        self.assertEqual(list(self.root.glob("tmp.*")), [])
+        self.assertEqual(list(self.bin.glob("k3s.upgrade.*")), [])
+
+    def test_arm64_uses_matching_release_artifacts(self):
+        result = self.run_upgrade(MOCK_ARCH="aarch64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        urls = [" ".join(call) for call in self.calls if call[0] == "curl"]
+        self.assertTrue(any("sha256sum-arm64.txt" in call for call in urls))
+        self.assertTrue(any("/k3s-arm64" in call for call in urls))
+
+    def test_multiple_minors_uses_next_channel_and_failed_lookup_stops(self):
+        result = self.run_upgrade(answer="n\n", MOCK_STABLE="v1.33.1+k3s1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Recommended upgrade to: v1.31.9+k3s1", result.stdout)
+        result = self.run_upgrade(MOCK_STABLE="v1.33.1+k3s1", MOCK_CHANNEL_FAIL="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not resolve K3s channel v1.31", result.stderr)
+        self.assertIn(b"MOCK_INSTALLED", self.k3s.read_bytes())
+
+    def test_invalid_versions_and_wrong_next_channel_stop(self):
+        for overrides in (
+            {"MOCK_INSTALLED": "invalid"},
+            {"MOCK_STABLE": "invalid"},
+            {"MOCK_STABLE": "v1.33.1+k3s1", "MOCK_NEXT": "v1.32.1+k3s1"},
+        ):
+            with self.subTest(overrides=overrides):
+                result = self.run_upgrade(**overrides)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ERROR:", result.stderr)
+                self.assertIn(b"MOCK_INSTALLED", self.k3s.read_bytes())
+
+    def test_checksum_or_service_mismatch_leaves_binary_untouched(self):
+        for overrides in ({"MOCK_BAD_HASH": "1"}, {"MOCK_DOWNLOAD_FAIL": "1"},
+                          {"MOCK_WRONG_BINARY": "1"}, {"MOCK_INACTIVE": "1"}):
+            with self.subTest(overrides=overrides):
+                result = self.run_upgrade(**overrides)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ERROR:", result.stderr)
+                self.assertIn(b"MOCK_INSTALLED", self.k3s.read_bytes())
+                self.assertFalse(any(call[0] == "systemctl" and call[1] == "restart"
+                                     for call in self.calls))
+                self.assertEqual(list(self.root.glob("tmp.*")), [])
+
+    def test_restart_failure_reports_binary_was_already_replaced(self):
+        result = self.run_upgrade(MOCK_RESTART_FAIL="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Binary upgraded, but k3s.service failed to restart", result.stderr)
+        self.assertEqual(self.k3s.read_bytes(), b"new k3s binary\n")
+
+    def test_same_version_needs_no_privileged_action(self):
+        result = self.run_upgrade(MOCK_STABLE="v1.30.5+k3s1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("No upgrade available", result.stdout)
+        self.assertFalse(any(call[0] in ("sudo", "systemctl") for call in self.calls))
+
+
 if __name__ == "__main__":
     unittest.main()
