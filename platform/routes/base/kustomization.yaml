@@ -3,6 +3,5 @@ kind: Kustomization
 resources:
   - gateway.yaml
   - grafana-httproute.yaml
-  - headlamp-httproute.yaml
   - policy-reporter-httproute.yaml
   - root-redirect-httproute.yaml

@@ -306,7 +306,7 @@ Current Argo CD sync-wave order for platform applications:
 - `4`: nginx-gateway
 - `5`: kyverno
 - `6`: external-secrets
-- `7`: headlamp, kube-prometheus-stack, policy-reporter
+- `7`: kube-prometheus-stack, policy-reporter
 - `8`: loki, platform-routes
 - `9`: inspektor-gadget
 
@@ -322,10 +322,9 @@ This keeps route creation after nginx-gateway (`4`) and after app declarations (
 
 ## Platform App Access via Gateway
 
-Three platform UIs are exposed through Gateway API HTTPRoutes:
+Two platform UIs are exposed through Gateway API HTTPRoutes:
 
 - `platform.<cluster>.local/grafana` -> Grafana (`monitoring/kube-prometheus-stack-grafana`)
-- `platform.<cluster>.local/headlamp` -> Headlamp (`headlamp/headlamp`)
 - `platform.<cluster>.local/policy-reporter` -> Policy Reporter UI (`kyverno/policy-reporter-ui`)
 
 Get the gateway endpoint:
@@ -346,7 +345,6 @@ If nginx-gateway is `LoadBalancer`, add entries to `/etc/hosts` using the `EXTER
 Then open:
 
 - `http://platform.management.local/grafana`
-- `http://platform.management.local/headlamp`
 - `http://platform.management.local/policy-reporter`
 
 Root path behavior:
@@ -362,11 +360,10 @@ for gateway and send the Host header (or browser host mapping) for
 Run these checks after Argo CD sync:
 
 ```bash
-kubectl -n argocd get app nginx-gateway platform-routes kube-prometheus-stack headlamp kyverno policy-reporter
+kubectl -n argocd get app nginx-gateway platform-routes kube-prometheus-stack kyverno policy-reporter
 kubectl -n nginx-gateway get gateway platform-gateway
 kubectl -n nginx-gateway get svc
 kubectl -n monitoring get svc kube-prometheus-stack-grafana
-kubectl -n headlamp get svc headlamp
 kubectl -n kyverno get svc policy-reporter-ui
 kubectl get httproute -A
 ```
@@ -375,7 +372,6 @@ Quick HTTP checks (replace `<EXTERNAL-IP>` if you are not using `/etc/hosts`):
 
 ```bash
 curl -sSI -H 'Host: platform.management.local' http://<EXTERNAL-IP>/grafana | head -n 1
-curl -sSI -H 'Host: platform.management.local' http://<EXTERNAL-IP>/headlamp | head -n 1
 curl -sSI -H 'Host: platform.management.local' http://<EXTERNAL-IP>/policy-reporter | head -n 1
 ```
 

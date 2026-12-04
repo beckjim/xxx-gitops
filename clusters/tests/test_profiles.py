@@ -37,7 +37,7 @@ class ProfileTests(unittest.TestCase):
         expected = {
             "cert-manager", "trust-manager", "kubescape", "metrics-server", "metallb",
             "nginx-gateway", "platform-routes", "kyverno", "policy-reporter",
-            "external-secrets", "kube-prometheus-stack", "loki", "headlamp",
+            "external-secrets", "kube-prometheus-stack", "loki",
             "inspektor-gadget", "metallb-config",
         }
         for name in ("management", "dev", "staging", "prod"):
@@ -203,6 +203,16 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("ipAddresses", certificates["platform-tls"])
         self.assertIn("dnsNames", certificates["platform-tls"])
         self.assertEqual(certificates["argocd-server-tls"]["secretName"], "argocd-server-tls")
+
+    def test_routes_exclude_headlamp_and_keep_other_uis(self):
+        expected = {("monitoring", "grafana"), ("kyverno", "policy-reporter"),
+                    ("monitoring", "platform-root-redirect")}
+        for profile in ("base", "management", "dev", "staging", "prod", "management-k3s"):
+            with self.subTest(profile=profile):
+                routes = {(item["metadata"]["namespace"], item["metadata"]["name"])
+                          for item in render(f"platform/routes/{profile}")
+                          if item["kind"] == "HTTPRoute"}
+                self.assertEqual(routes, expected)
 
     def test_cluster_bootstrap_selects_exact_profile(self):
         for cluster in ("management-kind", "management-k3s"):

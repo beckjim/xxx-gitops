@@ -124,8 +124,8 @@ starting another or manually use another local port.
 ## TLS and IP access
 
 The K3s routes use HTTPS port 443 and hostname-independent path routing for
-Grafana (`/grafana`), Headlamp (`/headlamp`) and Policy Reporter
-(`/policy-reporter`). Both the platform FQDN and gateway IP are Certificate SANs;
+Grafana (`/grafana`) and Policy Reporter (`/policy-reporter`). Both the platform
+FQDN and gateway IP are Certificate SANs;
 the root path redirects to `/grafana` while retaining the requested host.
 There is deliberately no plaintext HTTP listener on this profile.
 
@@ -220,8 +220,8 @@ files; its log collection is not a guaranteed exactly-once archival pipeline.
 The official Headlamp Inspektor Gadget plugin currently hardcodes the daemon
 port-forward endpoint to namespace `gadget`. The shared Inspektor Gadget
 Application therefore deploys to `gadget` and enables namespace creation. This
-applies to all profiles, not just native K3s. Headlamp's own namespace and
-desktop installation do not need to change.
+applies to all profiles, not just native K3s. Headlamp's desktop installation
+is separate from this repository's platform Applications.
 
 An older deployment in `kube-system` can appear healthy in Argo CD while the
 desktop plugin spins after Create/Run: it tries to connect to the right Pod

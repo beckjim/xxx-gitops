@@ -14,5 +14,4 @@ resources:
   - ../external-secrets
   - ../kube-prometheus-stack
   - ../loki
-  - ../headlamp
   - ../inspektor-gadget
