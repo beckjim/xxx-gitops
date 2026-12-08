@@ -1,6 +1,7 @@
 ---
+name: plan-platform-addon
 description: "Plan an Argo CD-managed platform add-on with explicit cluster scope, upstream prerequisites, validation, and rollback."
-agent: plan
+disable-model-invocation: true
 argument-hint: "Add-on, target cluster(s), and intended behavior"
 ---
 # Plan a platform add-on

@@ -1,6 +1,7 @@
 ---
+name: validate-gitops-change
 description: "Validate a GitOps diff offline with targeted unittest, Kustomize, and optional pinned Helm chart checks."
-agent: agent
+disable-model-invocation: true
 argument-hint: "Change, file paths, or revision range; defaults to the current diff"
 ---
 # Validate a GitOps change

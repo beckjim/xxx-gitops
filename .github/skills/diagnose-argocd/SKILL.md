@@ -1,6 +1,7 @@
 ---
+name: diagnose-argocd
 description: "Diagnose Argo CD source permissions, sync, health, CRD ordering, or rollout errors using read-only evidence."
-agent: agent
+disable-model-invocation: true
 argument-hint: "Kubernetes context, Application name, and observed error"
 ---
 # Diagnose an Argo CD Application
