@@ -46,8 +46,8 @@ Optional environment variables:
 | `OUTPUT_DIR` | `renovate/output` | Parent directory for run results. |
 | `CONTAINER_ENGINE` | `docker`, then `podman` | Container CLI. |
 
-Each run writes `report.json`, `renovate.log` and `summary.txt` to
-`renovate/output/<UTC timestamp>/`. The summary looks like this:
+Each run writes `report.json` (pretty-printed), `renovate.log` and
+`summary.txt` to `renovate/output/<UTC timestamp>/`. The summary looks like this:
 
 ```text
 APPLICATION            FILE                                             DEPENDENCY             DATASOURCE  CURRENT  AVAILABLE UPDATES                STATUS

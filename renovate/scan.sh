@@ -63,4 +63,6 @@ if [[ $STATUS -ne 0 || ! -s "$RUN_DIR/report.json" ]]; then
 fi
 
 PYTHON=/usr/bin/python3
+"$PYTHON" -m json.tool --indent 2 "$RUN_DIR/report.json" > "$RUN_DIR/report.json.tmp"
+mv "$RUN_DIR/report.json.tmp" "$RUN_DIR/report.json"
 $PYTHON "$SCRIPT_DIR/summarize.py" "$RUN_DIR/report.json" "$REPO_DIR" | tee "$RUN_DIR/summary.txt"
