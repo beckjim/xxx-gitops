@@ -30,3 +30,8 @@ Use explicit projects such as `platform-admins`, `app1`, or `security`.
    `kubectl apply -k projects`
 2. Apply bootstrap root application:
    `kubectl apply -f bootstrap/root-app.yaml`
+
+## Checking for updates
+
+`renovate/scan.sh` runs a read-only Renovate scan of the Argo CD Applications
+and lists available chart and source updates. See `renovate/README.md`.

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-global-schema.json",
+  "platform": "local",
+  "dryRun": "lookup",
+  "onboarding": false,
+  "requireConfig": "ignored",
+  "reportType": "file",
+  "reportPath": "/output/report.json",
+  "enabledManagers": ["argocd"],
+  "argocd": {
+    "managerFilePatterns": [
+      "/^(bootstrap|platform|platform-overlays)/.+\\.ya?ml$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "Branch-tracking Git sources such as targetRevision: main are not releases",
+      "matchDatasources": ["git-tags"],
+      "matchCurrentValue": "/^(main|master|HEAD)$/",
+      "enabled": false
+    }
+  ]
+}
