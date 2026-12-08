@@ -6,8 +6,9 @@ updates that are available upstream. It runs the Renovate CLI from the
 [`argocd` manager](https://docs.renovatebot.com/modules/manager/argocd/) on the
 experimental [`local` platform](https://docs.renovatebot.com/modules/platform/local/).
 
-The scan is read-only: Renovate runs in `dryRun: lookup` mode, the repository
-is mounted read-only, and no branches, commits or pull requests are created.
+The scan itself is read-only: Renovate runs in `dryRun: lookup` mode, the
+repository is mounted read-only, and no branches, commits or pull requests are
+created. Only `--apply` changes files, after the scan, in your local checkout.
 It does not access any cluster.
 
 ## Files
@@ -17,6 +18,7 @@ It does not access any cluster.
 | `config.json` | Global Renovate configuration (local platform, `argocd` manager, file patterns, JSON report). |
 | `scan.sh` | Runs the pinned Renovate image and summarizes the report. |
 | `summarize.py` | Turns the Renovate JSON report into an Application/update table. |
+| `apply.py` | Writes updates from a report to the matching `targetRevision` values. |
 | `output/` | Per-run results; ignored by Git. |
 
 ## Prerequisites
@@ -65,6 +67,38 @@ minor, major). To re-summarize an existing report:
 ```bash
 python3 renovate/summarize.py renovate/output/<run>/report.json .
 ```
+
+## Applying updates
+
+`--apply` scans as usual and then rewrites the `targetRevision` of each
+Application source that has an update. Only the version value changes;
+comments, quotes and formatting are kept. Nothing is committed, pushed or
+synced to a cluster.
+
+```bash
+renovate/scan.sh --apply                                 # newest patch, minor or major update
+renovate/scan.sh --apply --types patch,minor             # skip major updates
+renovate/scan.sh --apply --app loki --app metallb        # only these Applications
+```
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--types LIST` | `patch,minor,major` | Allowed update types. When several are available, the largest allowed one is used (for example `94.5.0 (major)` over `92.22.0 (minor)`). |
+| `--app NAME` | all | Only update this Application; repeatable. Requires PyYAML. |
+
+Each `--apply` run also writes `apply.txt`. If a `targetRevision` no longer
+matches the report (for example because the file changed after the scan),
+that dependency is reported as `FAILED` and the script exits non-zero.
+To apply an existing report without rescanning:
+
+```bash
+python3 renovate/apply.py renovate/output/<run>/report.json . --types patch,minor
+```
+
+Before committing, review `git diff` and the upstream release notes. Chart
+updates can require changes to Helm values, CRDs or sync order. Render and
+validate the affected overlays as described in the repository's testing
+instructions.
 
 ## Scope and limitations
 
