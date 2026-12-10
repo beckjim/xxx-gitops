@@ -12,3 +12,9 @@ patches:
       - op: replace
         path: /spec/source/path
         value: platform-overlays/management-k3s
+      - op: add
+        path: /metadata/annotations/argocd.argoproj.io~1compare-options
+        value: ServerSideDiff=true
+      - op: add
+        path: /spec/syncPolicy/syncOptions/-
+        value: ServerSideApply=true
