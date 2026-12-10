@@ -1,6 +1,4 @@
 - move app1 to extra repo
 - how to keep things up to date / how to check if there are updates (helm charts, docker images, npm, pip, gh actions, ...)
-    - renovate or maybe dependabot
-    - Argo CD Application scan proof of concept: renovate/README.md
     - still open: Kustomize refs/images, Helm values images, scheduled runs or PRs
 - add oidc login
