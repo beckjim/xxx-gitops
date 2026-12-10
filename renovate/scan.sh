@@ -3,6 +3,9 @@
 # With --apply, the found updates are written to the checkout (uncommitted).
 set -euo pipefail
 
+# Parse the workflow before running it so edits during a scan cannot corrupt
+# Bash's subsequent reads of this file. Exit inside the block for the same reason.
+{
 usage() {
   cat <<'EOF'
 Usage: renovate/scan.sh [--apply] [--types patch,minor,major] [--app NAME]... [repository-dir]
@@ -37,7 +40,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${REPO_ARG:-$SCRIPT_DIR/..}" && pwd)"
-IMAGE="${RENOVATE_IMAGE:-docker.io/renovate/renovate:45.15.1}"
+IMAGE="${RENOVATE_IMAGE:-docker.io/renovate/renovate:45.24.5}"
 OUTPUT_DIR="${OUTPUT_DIR:-$SCRIPT_DIR/output}"
 RUN_DIR="$OUTPUT_DIR/$(date -u +%Y%m%dT%H%M%SZ)"
 
@@ -63,12 +66,16 @@ fi
 
 ENV_ARGS=()
 # Pass the token by name only so its value never appears in the process list.
-if [[ -n "${RENOVATE_GITHUB_COM_TOKEN:-}" ]]; then
-  ENV_ARGS+=(-e RENOVATE_GITHUB_COM_TOKEN)
+if [[ -n "${GITHUB_COM_TOKEN:-}" ]]; then
+  ENV_ARGS+=(-e GITHUB_COM_TOKEN)
 fi
 
 echo "Scanning $REPO_DIR with $IMAGE ($ENGINE)"
 echo "Output: $RUN_DIR"
+
+if ! python3 "$SCRIPT_DIR/check_version.py" "$IMAGE" 2>&1 | tee "$RUN_DIR/renovate-version.txt"; then
+  echo "WARNING: Continuing the scan without a Renovate version check." >&2
+fi
 
 set +e
 "$ENGINE" run --rm \
@@ -104,3 +111,6 @@ if [[ $APPLY -eq 1 ]]; then
   "$PYTHON" "$SCRIPT_DIR/apply.py" "$RUN_DIR/report.json" "$REPO_DIR" "${APPLY_ARGS[@]}" | tee "$RUN_DIR/apply.txt"
   exit "${PIPESTATUS[0]}"
 fi
+
+exit 0
+}

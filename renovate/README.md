@@ -16,7 +16,8 @@ It does not access any cluster.
 | File | Purpose |
 | --- | --- |
 | `config.json` | Global Renovate configuration (local platform, `argocd` manager, file patterns, JSON report). |
-| `scan.sh` | Runs the pinned Renovate image and summarizes the report. |
+| `scan.sh` | Checks for Renovate releases, runs the pinned image and summarizes the report. |
+| `check_version.py` | Compares the configured image tag with Renovate's latest stable GitHub release. |
 | `summarize.py` | Turns the Renovate JSON report into an Application/update table. |
 | `apply.py` | Writes updates from a report to the matching `targetRevision` values. |
 | `output/` | Per-run results; ignored by Git. |
@@ -38,17 +39,31 @@ renovate/scan.sh            # scans this repository
 renovate/scan.sh /path/repo # scans another checkout
 ```
 
+The workflow is parsed before execution. If this script is edited during a
+scan (for example while the container image is pulled), that run continues
+with its original workflow; the edits take effect on the next run.
+
 Optional environment variables:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `RENOVATE_GITHUB_COM_TOKEN` | unset | Read-only GitHub token to avoid API rate limits. Passed to the container by name only. |
+| `RENOVATE_GITHUB_COM_TOKEN` | unset | Read-only GitHub token to avoid API rate limits. Used for the release check and passed to the container by name only. |
 | `RENOVATE_IMAGE` | `docker.io/renovate/renovate:45.15.1` | Renovate image. |
 | `LOG_LEVEL` | `info` | Use `debug` to see lookup details. |
 | `OUTPUT_DIR` | `renovate/output` | Parent directory for run results. |
 | `CONTAINER_ENGINE` | `docker`, then `podman` | Container CLI. |
 
-Each run writes `report.json` (pretty-printed), `renovate.log` and
+Before scanning, the script checks GitHub for a newer stable Renovate release
+and prints a notice with release notes when one is available. This is advisory:
+it does not change the pinned image, even with `--apply`. Set `RENOVATE_IMAGE`
+or edit the default in `scan.sh` to upgrade after reviewing the release notes.
+Only stable `X.Y.Z` image tags (optionally prefixed with `v`) can be compared;
+other tags and digest references are reported as skipped. Network/API failures
+produce a warning and do not prevent the scan; the request has a 10-second
+timeout.
+
+Each run writes `renovate-version.txt` (the release check),
+`report.json` (pretty-printed), `renovate.log` and
 `summary.txt` to `renovate/output/<UTC timestamp>/`. The summary looks like this:
 
 ```text
